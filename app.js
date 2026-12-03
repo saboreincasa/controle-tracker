@@ -39,7 +39,10 @@ function buildObr(){
 const SEG_RAW=[["2026-10-29",702.95],["2026-11-23",703.02],["2026-12-21",703.02],["2027-01-21",703.03],["2027-02-22",703.03],["2027-03-22",703.03],["2027-04-21",703.03],["2027-05-21",703.03],["2027-06-21",703.03],["2027-07-21",703.03],["2027-08-23",703.03],["2027-09-21",703.03]];
 const faturaDe=s=>{const d=D(s);let f=new Date(d.getFullYear(),d.getMonth(),10);if(f<=d)f=new Date(d.getFullYear(),d.getMonth()+1,10);return iso(f)};
 const SEG=SEG_RAW.map(([c,a],i)=>({key:"seg-"+String(i+1).padStart(2,"0"),n:i+1,charge:c,due:faturaDe(c),amt:a,env:"seg",t:"Seguro Suhai · parcela "+(i+1)+"/12"}));
-const MONS=[];{let s="2026-11-02";while(s<="2031-10-20"){MONS.push(s);s=addDays(s,7)}}
+/* Aluguel: segundas até 30/11/2026; a partir de 08/12/2026 passa a ser toda terça */
+const ULTIMA_SEGUNDA="2026-11-30",TROCA_TERCA="2026-12-08";
+const MONS=[];{let s="2026-11-02";while(s<=ULTIMA_SEGUNDA){MONS.push(s);s=addDays(s,7)}s=TROCA_TERCA;while(s<="2031-10-20"){MONS.push(s);s=addDays(s,7)}}
+const DIA_SEM=m=>["domingo","segunda","terça","quarta","quinta","sexta","sábado"][D(m).getDay()];
 
 /* ---------- Plano de manutenção (manual GM Tracker 2021, págs. 211–214) ---------- */
 const MT=()=>[
@@ -133,14 +136,14 @@ async function upload(path,blob,type){
 function plan(){
   PLAN={};let bf=0,bs=0,bo=0;const PANF=PAN.filter(p=>!isAnt(p.key));
   const need=(m,bal,list)=>{const f=list.find(x=>x.due>=m);if(!f)return 0;const n=MONS.filter(x=>x>=m&&x<=f.due).length||1;return Math.max(0,(f.amt-bal)/n)};
-  for(const m of MONS){
+  MONS.forEach((m,i)=>{
     let a=need(m,bf,PANF),b=need(m,bs,SEG);
     if(a+b>RENT){const k=RENT/(a+b);a*=k;b*=k}
     let rest=RENT-a-b;const o=Math.min(need(m,bo,OBR),rest);rest-=o;const man=Math.min(Number(st.cfg.man)||0,rest);rest-=man;const res=Math.min(Number(st.cfg.res)||0,rest);rest-=res;
     PLAN[m]={fin:a,seg:b,obr:o,man,res,luc:rest};
-    bf+=a;bs+=b;bo+=o;const nx=addDays(m,7);
+    bf+=a;bs+=b;bo+=o;const nx=MONS[i+1]||addDays(m,7);
     PANF.forEach(p=>{if(p.due>=m&&p.due<nx)bf-=p.amt});SEG.forEach(p=>{if(p.due>=m&&p.due<nx)bs-=p.amt});OBR.forEach(p=>{if(p.due>=m&&p.due<nx)bo-=p.amt});
-  }
+  });
 }
 const isDone=k=>!!(st.status[k]&&st.status[k].done);
 const isAnt=k=>!!(st.status[k]&&st.status[k].antecipada);
@@ -221,7 +224,7 @@ function renderPainel(){
   const lateRent=MONS.filter(m=>m<TODAY&&diff(TODAY,m)>1&&!isDone("w-"+m));
   if(lateRent.length)al.push(["bad",`<b>Aluguel atrasado:</b> ${lateRent.length} semana(s), ${fmt(lateRent.length*RENT)} (desde ${br(lateRent[0])})`]);
   const thisMon=MONS.find(m=>m<=TODAY&&diff(TODAY,m)<=1&&!isDone("w-"+m));
-  if(thisMon)al.push(["warn",`<b>Aluguel desta segunda (${brShort(thisMon)}) ainda não marcado.</b> Caiu os R$ 1.200? Peça também a foto do painel.`]);
+  if(thisMon)al.push(["warn",`<b>Aluguel desta ${DIA_SEM(thisMon)} (${brShort(thisMon)}) ainda não marcado.</b> Caiu os R$ 1.200? Peça também a foto do painel.`]);
   [...PAN,...SEG,...OBR].filter(b=>!isDone(b.key)&&b.due<TODAY).forEach(b=>{const c=lateCost(b);al.push(["bad",`<b>${esc(b.t)} vencida em ${br(b.due)}.</b> ${c?"Multa e mora até hoje: "+fmt(c)+".":"Pague a fatura do cartão."}`])});
   [...PAN,...SEG,...OBR].filter(b=>!isDone(b.key)&&b.due>=TODAY&&diff(b.due,TODAY)<=5).forEach(b=>{const s=billState(b,e);al.push([s[0]==="ok"?"ok":"warn",`<b>${esc(b.t)}</b> vence ${diff(b.due,TODAY)===0?"HOJE":"em "+diff(b.due,TODAY)+" dia(s)"} (${br(b.due)}) · ${fmt(b.amt)} · ${s[1]}`])});
   const mt=mtStatus(),unk=mt.filter(x=>x.unk),bad=mt.filter(x=>x.sev==="bad"&&!x.unk),warn=mt.filter(x=>x.sev==="warn");
@@ -276,7 +279,7 @@ function renderSemanas(){
         ${kw&&kw.foto?`<img class="thumb" alt="Foto do painel" data-foto-path="${esc(kw.foto)}" data-cap="Painel ${br(m)}">`:""}
       </div>`:"";
     return `<div class="row" style="grid-template-columns:1fr"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-      <div><div class="t">Semana ${i+1} · segunda ${br(m)}</div><div class="m">${done&&st.status["w-"+m].at?"Recebido marcado em "+br(st.status["w-"+m].at):"R$ 1.200,00"}${kw?" · "+nf(kw.km)+" km"+(kw.oleo!=null&&kw.oleo!==""?" · óleo "+kw.oleo+"%":""):""}</div></div>
+      <div><div class="t">Semana ${i+1} · ${DIA_SEM(m)} ${br(m)}</div><div class="m">${done&&st.status["w-"+m].at?"Recebido marcado em "+br(st.status["w-"+m].at):"R$ 1.200,00"}${kw?" · "+nf(kw.km)+" km"+(kw.oleo!=null&&kw.oleo!==""?" · óleo "+kw.oleo+"%":""):""}</div></div>
       <div class="r"><span class="pill ${s[0]}">${s[1]}</span>${done?`<label class="btn sm" style="cursor:pointer">${st.status["w-"+m].comp?"Trocar Pix":"Comprovante Pix"}<input type="file" accept="image/*,application/pdf" data-comp="${m}" hidden></label>${st.status["w-"+m].comp?`<button class="btn sm" type="button" data-open="${esc(st.status["w-"+m].comp)}">Ver</button>`:""}`:""}<button class="btn sm ${done?"":"pri"}" data-tog="w-${m}">${done?"Desfazer":"Recebi"}</button></div></div>
       <div class="split num"><div>Pan<b>${fmt0(p.fin)}</b></div><div>Seguro<b>${fmt0(p.seg)}</b></div><div>IPVA/Seg.<b>${fmt0(p.obr)}</b></div><div>Manut.<b>${fmt0(p.man)}</b></div><div>Reserva<b>${fmt0(p.res)}</b></div><div>Amortizar<b>${fmt0(p.luc)}</b></div></div>${form}</div>`}).join("");
   loadThumbs();
@@ -376,6 +379,7 @@ function renderTimeline(){
     {d:"2026-10-21",t:"Financiamento Banco Pan",x:"60 × R$ 2.934,64"},
     {d:"2026-10-22",t:"Seguro Suhai contratado",x:"Uso aplicativo · condutor indeterminado"},
     {d:"2026-11-02",t:"1º pagamento do aluguel",x:"R$ 1.200 por semana, toda segunda · motorista Jhonatan · contrato de boa-fé"},
+    {d:"2026-12-08",t:"Aluguel passa para terça-feira",x:"A partir de 08/12/2026 o pagamento de R$ 1.200 vence toda terça"},
     {d:"2027-10-22",t:"Renovação do seguro",x:"Fim da vigência da apólice atual",fut:1},
     {d:"2031-10-20",t:"Última parcela do Pan",x:"Carro quitado",fut:1}
   ];
