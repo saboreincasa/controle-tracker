@@ -61,7 +61,7 @@ const MT=()=>[
 const OUTROS_TIPOS=["Pastilhas de freio","Pneus novos","Bateria","Alinhamento","Mecânica","Funilaria","Lavagem","IPVA","Licenciamento","Franquia","Outro"];
 
 /* ---------- Estado ---------- */
-const CFG0={man:150,res:100,kmLim:0,kmEx:0,oleoKm:5000,oleoPct:15,taxa:2.5,taxaOk:false,colchao:4000,planoDez:6000,ipva:4000,seguroRenov:7000};
+const CFG0={man:150,res:100,kmLim:0,kmEx:0,oleoKm:5000,oleoPct:15,taxa:2.53,taxaOk:true,colchao:4000,planoDez:6000,ipva:4000,seguroRenov:7000};
 const st={status:{},gastos:[],km:[],multas:[],docs:[],amort:[],aportes:[],mot:{},cfg:Object.assign({},CFG0),ficha:null,linhas:{}};
 let user=null, PLAN={};
 
