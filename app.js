@@ -5,7 +5,7 @@ const SB_KEY="sb_publishable_7MOAsg_uX2o-oAXiqPEhUQ_dXlNhTu4";
 const BUCKET="carro", TABLE="carro_registros";
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"controle-tracker-auth"}});
 
-const RENT=1200, PAN_V=2934.64, MULTA=58.69, MORA_DIA=3.45, FAB="2020-11-24";
+const PAN_V=2934.64, MULTA=58.69, MORA_DIA=3.45, FAB="2020-11-24";
 const $=id=>document.getElementById(id);
 const fmt=v=>(v<0?"−":"")+"R$ "+Math.abs(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt0=v=>(v<0?"−":"")+"R$ "+Math.abs(Math.round(v)).toLocaleString("pt-BR");
@@ -31,7 +31,7 @@ function buildPan(){
 function buildObr(){
   const ip=Number(st.cfg.ipva)||0,sr=Number(st.cfg.seguroRenov)||0;OBR=[];
   for(let y=2027;y<=2031;y++){
-    if(ip>0)[1,2,3].forEach(m=>OBR.push({key:`ipva-${y}-${m}`,due:`${y}-0${m}-15`,amt:Math.round(ip/3*100)/100,env:"obr",t:`IPVA ${y} · cota ${m}/3`}));
+    if(ip>0)[1,2,3].forEach(m=>OBR.push({key:`ipva-${y}-${m}`,due:`${y}-0${m+1}-09`,amt:Math.round(ip/3*100)/100,env:"obr",t:`IPVA ${y} · cota ${m}/3`}));
     if(sr>0&&y<=2030)OBR.push({key:`renov-${y}`,due:`${y}-10-22`,amt:sr,env:"obr",t:`Renovação do seguro ${y}`});
   }
   OBR.sort((a,b)=>a.due<b.due?-1:1);
@@ -39,9 +39,15 @@ function buildObr(){
 const SEG_RAW=[["2026-10-29",702.95],["2026-11-23",703.02],["2026-12-21",703.02],["2027-01-21",703.03],["2027-02-22",703.03],["2027-03-22",703.03],["2027-04-21",703.03],["2027-05-21",703.03],["2027-06-21",703.03],["2027-07-21",703.03],["2027-08-23",703.03],["2027-09-21",703.03]];
 const faturaDe=s=>{const d=D(s);let f=new Date(d.getFullYear(),d.getMonth(),10);if(f<=d)f=new Date(d.getFullYear(),d.getMonth()+1,10);return iso(f)};
 const SEG=SEG_RAW.map(([c,a],i)=>({key:"seg-"+String(i+1).padStart(2,"0"),n:i+1,charge:c,due:faturaDe(c),amt:a,env:"seg",t:"Seguro Suhai · parcela "+(i+1)+"/12"}));
-/* Aluguel: segundas até 30/11/2026; a partir de 08/12/2026 passa a ser toda terça */
-const ULTIMA_SEGUNDA="2026-11-30",TROCA_TERCA="2026-12-08";
-const MONS=[];{let s="2026-11-02";while(s<=ULTIMA_SEGUNDA){MONS.push(s);s=addDays(s,7)}s=TROCA_TERCA;while(s<="2031-10-20"){MONS.push(s);s=addDays(s,7)}}
+/* Aluguel: períodos editáveis em Ajustes. Cada período: a partir de "desde", toda semana no "dia" (0=dom … 6=sáb), valor por semana. */
+const ALUG0=[{desde:"2026-11-02",dia:1,valor:1200},{desde:"2026-12-08",dia:2,valor:1200}];
+const firstOnDay=(s,dia)=>{let d=s;while(D(d).getDay()!==Number(dia))d=addDays(d,1);return d};
+const periodos=()=>{const a=(Array.isArray(st.cfg.aluguel)&&st.cfg.aluguel.length?st.cfg.aluguel:ALUG0).map(x=>({desde:firstOnDay(x.desde,x.dia),dia:Number(x.dia),valor:Number(x.valor)||0}));return a.sort((x,y)=>x.desde<y.desde?-1:1)};
+let MONS=[],RENTOF={};
+function buildMons(){MONS=[];RENTOF={};const ps=periodos();
+  ps.forEach((p,k)=>{const fim=ps[k+1]?addDays(ps[k+1].desde,-1):"2031-10-21";for(let s=p.desde;s<fim&&s<="2031-10-20";s=addDays(s,7)){MONS.push(s);RENTOF[s]=p.valor}});}
+const rentOf=m=>RENTOF[m]??(periodos().slice(-1)[0]||{valor:0}).valor;
+const sumRent=a=>a.reduce((t,m)=>t+rentOf(m),0);
 const DIA_SEM=m=>["domingo","segunda","terça","quarta","quinta","sexta","sábado"][D(m).getDay()];
 
 /* ---------- Plano de manutenção (manual GM Tracker 2021, págs. 211–214) ---------- */
@@ -61,7 +67,7 @@ const MT=()=>[
 const OUTROS_TIPOS=["Pastilhas de freio","Pneus novos","Bateria","Alinhamento","Mecânica","Funilaria","Lavagem","IPVA","Licenciamento","Franquia","Outro"];
 
 /* ---------- Estado ---------- */
-const CFG0={man:150,res:100,kmLim:0,kmEx:0,oleoKm:5000,oleoPct:15,taxa:2.53,taxaOk:true,colchao:4000,planoDez:6000,ipva:4000,seguroRenov:7000};
+const CFG0={man:150,res:100,kmLim:0,kmEx:0,oleoKm:5000,oleoPct:15,taxa:2.53,taxaOk:true,colchao:4000,planoMes:5000,ipva:4000,seguroRenov:7000};
 const st={status:{},gastos:[],km:[],multas:[],docs:[],amort:[],aportes:[],mot:{},cfg:Object.assign({},CFG0),ficha:null,linhas:{}};
 let user=null, PLAN={};
 
@@ -138,7 +144,7 @@ function plan(){
   const need=(m,bal,list)=>{const f=list.find(x=>x.due>=m);if(!f)return 0;const n=MONS.filter(x=>x>=m&&x<=f.due).length||1;return Math.max(0,(f.amt-bal)/n)};
   MONS.forEach((m,i)=>{
     let a=need(m,bf,PANF),b=need(m,bs,SEG);
-    if(a+b>RENT){const k=RENT/(a+b);a*=k;b*=k}
+    const RENT=rentOf(m);if(a+b>RENT){const k=RENT/(a+b);a*=k;b*=k}
     let rest=RENT-a-b;const o=Math.min(need(m,bo,OBR),rest);rest-=o;const man=Math.min(Number(st.cfg.man)||0,rest);rest-=man;const res=Math.min(Number(st.cfg.res)||0,rest);rest-=res;
     PLAN[m]={fin:a,seg:b,obr:o,man,res,luc:rest};
     bf+=a;bs+=b;bo+=o;const nx=MONS[i+1]||addDays(m,7);
@@ -222,9 +228,9 @@ const lateCost=b=>{const d=diff(TODAY,b.due);return b.env==="fin"&&d>0?MULTA+MOR
 function renderPainel(){
   const e=envelopes(),al=[];
   const lateRent=MONS.filter(m=>m<TODAY&&diff(TODAY,m)>1&&!isDone("w-"+m));
-  if(lateRent.length)al.push(["bad",`<b>Aluguel atrasado:</b> ${lateRent.length} semana(s), ${fmt(lateRent.length*RENT)} (desde ${br(lateRent[0])})`]);
+  if(lateRent.length)al.push(["bad",`<b>Aluguel atrasado:</b> ${lateRent.length} semana(s), ${fmt(sumRent(lateRent))} (desde ${br(lateRent[0])})`]);
   const thisMon=MONS.find(m=>m<=TODAY&&diff(TODAY,m)<=1&&!isDone("w-"+m));
-  if(thisMon)al.push(["warn",`<b>Aluguel desta ${DIA_SEM(thisMon)} (${brShort(thisMon)}) ainda não marcado.</b> Caiu os R$ 1.200? Peça também a foto do painel.`]);
+  if(thisMon)al.push(["warn",`<b>Aluguel desta ${DIA_SEM(thisMon)} (${brShort(thisMon)}) ainda não marcado.</b> Caiu os ${fmt0(rentOf(thisMon))}? Peça também a foto do painel.`]);
   [...PAN,...SEG,...OBR].filter(b=>!isDone(b.key)&&b.due<TODAY).forEach(b=>{const c=lateCost(b);al.push(["bad",`<b>${esc(b.t)} vencida em ${br(b.due)}.</b> ${c?"Multa e mora até hoje: "+fmt(c)+".":"Pague a fatura do cartão."}`])});
   [...PAN,...SEG,...OBR].filter(b=>!isDone(b.key)&&b.due>=TODAY&&diff(b.due,TODAY)<=5).forEach(b=>{const s=billState(b,e);al.push([s[0]==="ok"?"ok":"warn",`<b>${esc(b.t)}</b> vence ${diff(b.due,TODAY)===0?"HOJE":"em "+diff(b.due,TODAY)+" dia(s)"} (${br(b.due)}) · ${fmt(b.amt)} · ${s[1]}`])});
   const mt=mtStatus(),unk=mt.filter(x=>x.unk),bad=mt.filter(x=>x.sev==="bad"&&!x.unk),warn=mt.filter(x=>x.sev==="warn");
@@ -236,9 +242,9 @@ function renderPainel(){
   $("alertas").innerHTML=al.map(a=>`<div class="alert ${a[0]}"><span class="dot"></span><span>${a[1]}</span></div>`).join("");
 
   const rec=MONS.filter(m=>isDone("w-"+m)).length,panPaid=PAN.filter(p=>isDone(p.key)).length;
-  const yr=TODAY.slice(0,4),recYr=MONS.filter(m=>m.startsWith(yr)&&isDone("w-"+m)).length*RENT;
+  const yr=TODAY.slice(0,4),recYr=sumRent(MONS.filter(m=>m.startsWith(yr)&&isDone("w-"+m)));
   const cur=kmNow();
-  const kpis=[["Total recebido",fmt0(rec*RENT),rec+" semana(s)"],["Recebido em "+yr,fmt0(recYr),"aluguel no ano"],["Saldo devedor Pan",fmt0(PAN.filter(p=>!isDone(p.key)).reduce((a,p)=>a+p.amt,0)),(60-panPaid)+" parcelas restantes"],["KM atual",cur?nf(cur.km):"—",cur?"em "+br(cur.data):"anote o KM"]];
+  const kpis=[["Total recebido",fmt0(sumRent(MONS.filter(m=>isDone("w-"+m)))),rec+" semana(s)"],["Recebido em "+yr,fmt0(recYr),"aluguel no ano"],["Saldo devedor Pan",fmt0(PAN.filter(p=>!isDone(p.key)).reduce((a,p)=>a+p.amt,0)),(60-panPaid)+" parcelas restantes"],["KM atual",cur?nf(cur.km):"—",cur?"em "+br(cur.data):"anote o KM"]];
   $("kpis").innerHTML=kpis.map(k=>`<div class="panel kpi"><div class="label">${k[0]}</div><div class="v num">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
 
   const envHtml=ENV_META.map(([k,n,d,c])=>`<div class="env"><span class="sw" style="background:var(${c})"></span><div><div class="n">${n}</div><div class="d">${d}</div></div><div class="val num" style="color:${e[k]<-0.005?"var(--bad)":"var(--fg)"}">${fmt(e[k])}</div></div>`).join("");
@@ -246,7 +252,7 @@ function renderPainel(){
   $("envs2").innerHTML=envHtml+`<div class="env" style="border-top:1px solid var(--line);padding-top:10px"><span></span><div class="n">Total guardado</div><div class="val num">${fmt(Object.values(e).reduce((a,b)=>a+b,0))}</div></div>`;
 
   const lim=addDays(TODAY,30),items=[];
-  MONS.filter(m=>m>=addDays(TODAY,-1)&&m<=lim).forEach(m=>items.push({d:m,t:"Aluguel da semana",amt:RENT,in:true,s:rentWeekState(m)}));
+  MONS.filter(m=>m>=addDays(TODAY,-1)&&m<=lim).forEach(m=>items.push({d:m,t:"Aluguel da semana",amt:rentOf(m),in:true,s:rentWeekState(m)}));
   [...PAN,...SEG,...OBR].filter(b=>b.due<=lim&&!isDone(b.key)).forEach(b=>items.push({d:b.due,t:b.t,amt:b.amt,s:billState(b,e)}));
   items.sort((a,b)=>a.d<b.d?-1:1);
   $("prox").innerHTML=items.map(i=>`<div class="row"><div><div class="t">${esc(i.t)}</div><div class="m num">${WD[D(i.d).getDay()]}, ${br(i.d)}</div></div><div class="r"><span class="amt num" style="color:${i.in?"var(--ok)":"var(--fg)"}">${i.in?"+":"−"}${fmt(i.amt)}</span><span class="pill ${i.s[0]}">${i.s[1]}</span></div></div>`).join("")||`<div class="empty">Nada nos próximos 30 dias.</div>`;
@@ -279,7 +285,7 @@ function renderSemanas(){
         ${kw&&kw.foto?`<img class="thumb" alt="Foto do painel" data-foto-path="${esc(kw.foto)}" data-cap="Painel ${br(m)}">`:""}
       </div>`:"";
     return `<div class="row" style="grid-template-columns:1fr"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
-      <div><div class="t">Semana ${i+1} · ${DIA_SEM(m)} ${br(m)}</div><div class="m">${done&&st.status["w-"+m].at?"Recebido marcado em "+br(st.status["w-"+m].at):"R$ 1.200,00"}${kw?" · "+nf(kw.km)+" km"+(kw.oleo!=null&&kw.oleo!==""?" · óleo "+kw.oleo+"%":""):""}</div></div>
+      <div><div class="t">Semana ${i+1} · ${DIA_SEM(m)} ${br(m)}</div><div class="m">${done&&st.status["w-"+m].at?"Recebido marcado em "+br(st.status["w-"+m].at):fmt(rentOf(m))}${kw?" · "+nf(kw.km)+" km"+(kw.oleo!=null&&kw.oleo!==""?" · óleo "+kw.oleo+"%":""):""}</div></div>
       <div class="r"><span class="pill ${s[0]}">${s[1]}</span>${done?`<label class="btn sm" style="cursor:pointer">${st.status["w-"+m].comp?"Trocar Pix":"Comprovante Pix"}<input type="file" accept="image/*,application/pdf" data-comp="${m}" hidden></label>${st.status["w-"+m].comp?`<button class="btn sm" type="button" data-open="${esc(st.status["w-"+m].comp)}">Ver</button>`:""}`:""}<button class="btn sm ${done?"":"pri"}" data-tog="w-${m}">${done?"Desfazer":"Recebi"}</button></div></div>
       <div class="split num"><div>Pan<b>${fmt0(p.fin)}</b></div><div>Seguro<b>${fmt0(p.seg)}</b></div><div>IPVA/Seg.<b>${fmt0(p.obr)}</b></div><div>Manut.<b>${fmt0(p.man)}</b></div><div>Reserva<b>${fmt0(p.res)}</b></div><div>Amortizar<b>${fmt0(p.luc)}</b></div></div>${form}</div>`}).join("");
   loadThumbs();
@@ -301,7 +307,7 @@ function bolsoInfo(){const fundo=st.aportes.reduce((a,g)=>a+(Number(g.valor)||0)
 let extFilter="mes";
 function ledger(){
   const L=[];
-  MONS.forEach(m=>{if(isDone("w-"+m)){const x=st.status["w-"+m];L.push({d:x.at||m,t:"Aluguel da semana "+br(m),c:RENT,b:0,comp:x.comp})}});
+  MONS.forEach(m=>{if(isDone("w-"+m)){const x=st.status["w-"+m];L.push({d:x.at||m,t:"Aluguel da semana "+br(m),c:rentOf(m),b:0,comp:x.comp})}});
   PAN.forEach(p=>{if(isDone(p.key)&&!isAnt(p.key))L.push({d:st.status[p.key].at||p.due,t:p.t,c:-p.amt,b:0})});
   [...SEG,...OBR].forEach(p=>{if(isDone(p.key))L.push({d:st.status[p.key].at||p.due,t:p.t,c:-p.amt,b:0})});
   st.gastos.forEach(g=>{const v=Number(g.valor)||0,t=g.tipo+(g.desc?" · "+g.desc:"");L.push(g.env==="bolso"?{d:g.data,t,c:0,b:v,del:"gastos/"+g.id,nota:"pago do seu bolso"}:{d:g.data,t,c:-v,b:0,del:"gastos/"+g.id,nota:"saiu de "+(ENV_NAME[g.env]||g.env)})});
@@ -396,7 +402,7 @@ async function loadThumbs(){
   imgs.forEach(i=>{const u=urls[i.dataset.fotoPath];if(u)i.src=u;else{i.alt="";i.classList.add("nofoto")}});
 }
 function render(){
-  TODAY=iso(new Date());buildPan();buildObr();plan();renderPainel();renderSemanas();renderContas();renderGastos();renderCarro();renderTimeline();renderFicha();renderAmort();
+  TODAY=iso(new Date());buildMons();buildPan();buildObr();plan();renderPainel();renderSemanas();renderContas();renderGastos();renderCarro();renderTimeline();renderFicha();renderAmort();renderAlug();
   const sel=$("gTipo"),cur=sel.value;sel.innerHTML=[...MT().map(x=>x.tipo),...OUTROS_TIPOS].map(t=>`<option>${esc(t)}</option>`).join("");if(cur)sel.value=cur;
 }
 
@@ -422,20 +428,23 @@ function simParcela(valor,date,i){
   return {nova,eco,pago:use,n:ab.length};
 }
 function saldoPV(date,i,skip){return PAN.filter(p=>!isDone(p.key)&&p.due>date&&!(skip&&skip.has(p.key))).reduce((a,p)=>a+pvAt(p,date,i),0)}
-function projecao(i,B){
-  // passo mensal (dia 21 de cada mês) até a última parcela; amortiza B em todo dezembro a partir de 2027 (modo prazo)
-  const out=[];const skip=new Set();let d0=TODAY.slice(0,8)+"21";if(d0<TODAY)d0=addMonths(d0,1);
-  let ecoTot=0,quitPlano=null;const decs=[];
-  for(let d=d0;d<="2031-10-21";d=addMonths(d,1)){
-    if(B>0&&d.slice(5,7)==="12"&&d>="2027-12-01"){
-      const ab=PAN.filter(p=>!isDone(p.key)&&p.due>d&&!skip.has(p.key)).sort((a,b)=>a.due<b.due?1:-1);
-      let bud=B,n=0,eco=0;for(const p of ab.slice(0,ab.length-1)){const v=pvAt(p,d,i);if(v>bud)break;bud-=v;skip.add(p.key);n++;eco+=p.amt-v}
-      ecoTot+=eco;decs.push({ano:d.slice(0,4),n,eco,usado:B-bud});
-    }
+function projecao(i,M){
+  // todo dia 20: paga a parcela do mês e usa o resto de M para antecipar as ÚLTIMAS (reduzir prazo); a sobra fica para o mês seguinte
+  const out=[],skip=new Set(),meses=[];let ecoTot=0,cash=0,pagoTot=0;
+  const abertas=()=>PAN.filter(p=>!isDone(p.key)&&!skip.has(p.key));
+  let d=TODAY.slice(0,8)+"20";if(d<TODAY)d=addMonths(d,1);
+  for(;d<="2031-10-20"&&abertas().length;d=addMonths(d,1)){
     out.push({d,sem:saldoPV(d,i),com:saldoPV(d,i,skip)});
+    if(!(M>0))continue;
+    cash+=M;const mes=abertas().filter(p=>p.due<=d);let reg=null;
+    mes.forEach(p=>{cash-=p.amt;pagoTot+=p.amt;skip.add(p.key);reg=p});
+    const ants=[];let eco=0,gasto=0;
+    for(;;){const ab=abertas().filter(p=>p.due>d).sort((a,b)=>a.due<b.due?1:-1);if(!ab.length)break;const p=ab[0],v=pvAt(p,d,i);if(v>cash+1e-9)break;cash-=v;gasto+=v;pagoTot+=v;eco+=p.amt-v;skip.add(p.key);ants.push({n:p.n,v})}
+    ecoTot+=eco;meses.push({d,reg,ants,gasto,eco,sobra:cash,fim:!abertas().length});
   }
-  const rest=PAN.filter(p=>!isDone(p.key)&&!skip.has(p.key));quitPlano=rest.length?rest[rest.length-1].due:TODAY;
-  return {out,ecoTot,quitPlano,decs};
+  const rest=abertas();const quitPlano=rest.length?rest[rest.length-1].due:(meses.length?meses[meses.length-1].d:TODAY);
+  out.push({d:quitPlano,sem:saldoPV(quitPlano,i),com:0});
+  return {out,ecoTot,quitPlano,meses,pagoTot,face:PAN.filter(p=>!isDone(p.key)).reduce((a,p)=>a+p.amt,0)};
 }
 function chartSVG(pts){
   if(!pts.length)return "";
@@ -454,14 +463,19 @@ function renderAmort(){
     ["Para quitar hoje",fmt0(pv),"saldo sem os juros futuros"],
     ["Juros ainda embutidos",fmt0(face-pv),"o que dá para economizar"]
   ].map((k,n)=>`<div class="panel kpi"><div class="label">${k[0]}</div><div class="v num" style="${n===1&&!st.cfg.taxaOk?"color:var(--warn)":""}">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
-  ["amTaxa","amColchao","amPlano","amIpva","amRenov"].forEach(id=>{const k={amTaxa:"taxa",amColchao:"colchao",amPlano:"planoDez",amIpva:"ipva",amRenov:"seguroRenov"}[id];if(document.activeElement!==$(id))$(id).value=st.cfg[k]});
+  ["amTaxa","amColchao","amPlano","amIpva","amRenov"].forEach(id=>{const k={amTaxa:"taxa",amColchao:"colchao",amPlano:"planoMes",amIpva:"ipva",amRenov:"seguroRenov"}[id];if(document.activeElement!==$(id))$(id).value=st.cfg[k]});
   $("amTaxaOk").checked=!!st.cfg.taxaOk;
   if(!$("amValor").value)$("amValor").value=Math.floor(disp/100)*100||"";
   renderSim();
-  const pr=projecao(i,Number(st.cfg.planoDez)||0);
-  $("amChart").innerHTML=chartSVG(pr.out);
-  $("amResumo").innerHTML=`Com <b>${fmt0(Number(st.cfg.planoDez)||0)}</b> todo dezembro (a partir de 2027): economia de <b>${fmt0(pr.ecoTot)}</b> em juros e carro quitado em <b>${br(pr.quitPlano)}</b> em vez de ${br(([...PAN].reverse().find(p=>!isDone(p.key))||PAN[59]).due)}.`;
-  $("amDecs").innerHTML=`<thead><tr><th>Dezembro</th><th class="n">Usar</th><th class="n">Parcelas quitadas</th><th class="n">Economia</th></tr></thead><tbody>${pr.decs.map(d=>`<tr><td>${d.ano}</td><td class="n">${fmt0(d.usado)}</td><td class="n">${d.n}</td><td class="n">${fmt0(d.eco)}</td></tr>`).join("")||`<tr><td colspan="4" class="note">Defina um valor por dezembro.</td></tr>`}</tbody>`;
+  const M=Number(st.cfg.planoMes)||0,pr=projecao(i,M);
+  $("amChart").innerHTML=chartSVG(pr.out.filter(p=>p.com>0||p.d===pr.quitPlano));
+  const fimOrig=([...PAN].reverse().find(p=>!isDone(p.key))||PAN[59]).due;
+  const m0=pr.meses[0];
+  $("amResumo").innerHTML=M>0?`Pagando <b>${fmt0(M)} por mês</b> no Pan: carro quitado em <b>${br(pr.quitPlano)}</b> em vez de ${br(fimOrig)} (${pr.meses.length} pagamentos). Você paga cerca de <b>${fmt0(pr.pagoTot)}</b> no lugar de ${fmt0(pr.face)}: <b>economia de ${fmt0(pr.face-pr.pagoTot)}</b> em juros.`
+    +(m0?`<div class="alert ok" style="margin-top:10px"><span class="dot"></span><span><b>Dia ${br(m0.d)}:</b> pague ${m0.reg?"a parcela "+m0.reg.n+" ("+fmt(m0.reg.amt)+")":"o boleto do mês"} e antecipe ${m0.ants.length?"as parcelas <b>"+m0.ants.map(a=>a.n).join(", ")+"</b> (cerca de "+fmt(m0.gasto)+" no app do Pan)":"nenhuma parcela"}. Sobra para o mês seguinte: ${fmt0(m0.sobra)}.</span></div>`:"")
+    :`Defina quanto você quer pagar por mês no Pan em Parâmetros.`;
+  const ml=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  $("amDecs").innerHTML=`<thead><tr><th>Mês</th><th>Parcela do mês</th><th>Antecipar</th><th class="n">Sobra</th></tr></thead><tbody>${pr.meses.map(x=>`<tr><td>${ml[Number(x.d.slice(5,7))-1]}/${x.d.slice(2,4)}</td><td>${x.reg?x.reg.n:"—"}</td><td>${x.fim?"<b>QUITADO</b>":x.ants.length?x.ants.map(a=>a.n).join(", "):"—"}</td><td class="n">${fmt0(x.sobra)}</td></tr>`).join("")||`<tr><td colspan="4" class="note">Defina um valor por mês.</td></tr>`}</tbody>`;
   const hs=[...st.amort].sort((a,b)=>a.data<b.data?1:-1);
   $("amHist").innerHTML=hs.map(a=>`<div class="row"><div><div class="t">${br(a.data)} · ${fmt(Number(a.valor))}</div><div class="m">${a.modo==="parcela"?"Reduziu a parcela para "+fmt(Number(a.novaParcela)):"Antecipou "+(a.parcelas||[]).length+" parcela(s) do fim"} · economia estimada ${fmt0(Number(a.economia)||0)} · saiu ${fmt0((Number((a.fonte||{}).luc)||0)+(Number((a.fonte||{}).res)||0))} da caixa${Number((a.fonte||{}).bolso)?" + "+fmt0(Number(a.fonte.bolso))+" do seu bolso":""}</div></div><div class="r"><button class="btn sm" data-amdel="${esc(a.id)}">Desfazer</button></div></div>`).join("")||`<div class="empty">Nenhuma amortização registrada ainda.</div>`;
 }
@@ -589,9 +603,32 @@ $("fDoc").addEventListener("submit",ev=>{ev.preventDefault();const file=$("dFile
 ["gData","kData","mData","amData","aData"].forEach(id=>$(id).value=TODAY);
 
 
+/* ---------- Aluguel (Ajustes) ---------- */
+function renderAlug(){
+  const ps=periodos(),DS=["domingo","segunda","terça","quarta","quinta","sexta","sábado"],last=ps[ps.length-1];
+  $("alugHist").innerHTML=ps.map((p,k)=>`<div class="row"><div><div class="t">${fmt(p.valor)} por semana · toda ${DS[p.dia]}</div><div class="m">desde ${br(p.desde)}${ps[k+1]?" até "+br(MONS.filter(m=>m<ps[k+1].desde).slice(-1)[0]||p.desde):" · regra atual"}</div></div></div>`).join("");
+  if(document.activeElement!==$("alValor")&&!$("alValor").dataset.touched)$("alValor").value=last.valor;
+  if(!$("alDia").dataset.touched)$("alDia").value=String(last.dia);
+  if(!$("alDesde").value)$("alDesde").value=TODAY;
+  if($("subAlug"))$("subAlug").textContent=`Tracker Premier 1.2 Turbo 2021 · alugado ${fmt0(last.valor)}/semana, toda ${DS[last.dia]}`;
+  alPrev();
+}
+function alPrev(){const DS=["domingo","segunda","terça","quarta","quinta","sexta","sábado"],dia=Number($("alDia").value),v=Number($("alValor").value)||0,d=$("alDesde").value||TODAY;if(!$("alDesde").value){$("alPrev").textContent="";return}
+  const f=firstOnDay(d,dia);$("alPrev").innerHTML=`Primeira cobrança na regra nova: <b>${DS[dia]}, ${br(f)}</b> (${fmt(v)}). Depois: ${br(addDays(f,7))}, ${br(addDays(f,14))}…`;const ant=MONS.filter(m=>m<addDays(f,-1)).slice(-1)[0];if(ant&&diff(f,ant)<7)$("alPrev").innerHTML+=` <span style="color:var(--warn)">Atenção: a cobrança anterior é ${br(ant)}, só ${diff(f,ant)} dia(s) antes. Confira se não vai cobrar duas vezes na mesma semana.</span>`}
+["alValor","alDia","alDesde"].forEach(id=>$(id).addEventListener("input",()=>{$(id).dataset.touched=1;alPrev()}));
+$("fAlug").addEventListener("submit",ev=>{ev.preventDefault();
+  const dia=Number($("alDia").value),valor=Number($("alValor").value)||0,desde=firstOnDay($("alDesde").value||TODAY,dia);
+  const ps=periodos();
+  const keep=ps.filter(p=>p.desde<desde);
+  const done=MONS.filter(m=>m>=desde&&isDone("w-"+m));
+  if(done.length){toast("Já existe aluguel recebido em "+br(done[0])+". Escolha uma data depois dele.");return}
+  const novo=[...keep,{desde,dia,valor}];
+  ["alValor","alDia"].forEach(id=>delete $(id).dataset.touched);
+  act(()=>put("config","geral",Object.assign({},st.cfg,{aluguel:novo})),"Aluguel atualizado")});
+
 segBind("segAm",f=>{amModo=f;renderSim()});
 ["amValor","amData"].forEach(id=>$(id).addEventListener("input",renderSim));
-$("fAmCfg").addEventListener("submit",ev=>{ev.preventDefault();act(()=>put("config","geral",Object.assign({},st.cfg,{taxa:Number(String($("amTaxa").value).replace(",","."))||0,taxaOk:$("amTaxaOk").checked,colchao:Number($("amColchao").value)||0,planoDez:Number($("amPlano").value)||0,ipva:Number($("amIpva").value)||0,seguroRenov:Number($("amRenov").value)||0})),"Parâmetros salvos")});
+$("fAmCfg").addEventListener("submit",ev=>{ev.preventDefault();act(()=>put("config","geral",Object.assign({},st.cfg,{taxa:Number(String($("amTaxa").value).replace(",","."))||0,taxaOk:$("amTaxaOk").checked,colchao:Number($("amColchao").value)||0,planoMes:Number($("amPlano").value)||0,ipva:Number($("amIpva").value)||0,seguroRenov:Number($("amRenov").value)||0})),"Parâmetros salvos")});
 $("fAmReg").addEventListener("submit",ev=>{ev.preventDefault();
   const valor=Number($("amRegValor").value)||0,data=$("amData").value||TODAY;if(valor<=0){toast("Informe o valor pago");return}
   if(amModo==="prazo"&&!(amSel&&amSel.sel&&amSel.sel.length)){toast("Simule primeiro");return}

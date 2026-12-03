@@ -250,7 +250,7 @@ nav.tabs{top:env(safe-area-inset-top,0px)}
   <header class="top">
     <div>
       <h1>Controle do Tracker</h1>
-      <div class="sub">Tracker Premier 1.2 Turbo 2021 · alugado R$ 1.200/semana</div>
+      <div class="sub" id="subAlug">Tracker Premier 1.2 Turbo 2021 · alugado R$ 1.200/semana</div>
     </div>
     <div class="top-actions">
       <div class="plate" aria-label="Placa do carro"><span class="band">BRASIL</span><span class="p" id="placa">———</span></div>
@@ -305,7 +305,7 @@ nav.tabs{top:env(safe-area-inset-top,0px)}
     </div>
     <div class="panel">
       <h2>Aluguel semanal</h2>
-      <p class="note" style="margin:0 0 10px">Toda terça (desde 08/12/2026): marque o aluguel como recebido e lance o KM e a vida útil do óleo da foto do painel que o motorista mandar. O sistema divide o dinheiro nos envelopes e atualiza a manutenção.</p>
+      <p class="note" style="margin:0 0 10px">Todo dia de pagamento: marque o aluguel como recebido e lance o KM e a vida útil do óleo da foto do painel que o motorista mandar. O sistema divide o dinheiro nos envelopes e atualiza a manutenção.</p>
       <div class="seg" id="segSem"><button aria-pressed="true" data-f="ano">Até 12 meses</button><button aria-pressed="false" data-f="tudo">Contrato inteiro</button></div>
       <div class="list" id="semList"></div>
     </div>
@@ -345,9 +345,9 @@ nav.tabs{top:env(safe-area-inset-top,0px)}
       <div class="note" id="amRegPrev" style="margin-top:8px"></div>
       <div class="list" id="amHist" style="margin-top:10px"></div>
     </div>
-    <div class="panel"><h2>Plano de dezembro</h2>
+    <div class="panel"><h2>Plano mensal de quitação</h2>
       <div id="amChart"></div>
-      <div class="legend"><span><i style="background:var(--muted)"></i>Sem amortizar</span><span><i style="background:var(--ok)"></i>Amortizando todo dezembro</span></div>
+      <div class="legend"><span><i style="background:var(--muted)"></i>Sem amortizar</span><span><i style="background:var(--ok)"></i>Pagando o plano mensal</span></div>
       <p style="margin:10px 0" id="amResumo"></p>
       <div class="scroll"><table class="tbl" id="amDecs"></table></div>
     </div>
@@ -355,13 +355,13 @@ nav.tabs{top:env(safe-area-inset-top,0px)}
       <form class="f" id="fAmCfg">
         <label for="amTaxa">Taxa de juros do contrato (% ao mês)<input id="amTaxa" type="number" step="0.01" min="0" max="10"></label>
         <label for="amColchao">Fundo de emergência mínimo antes de amortizar (R$)<input id="amColchao" type="number" step="100" min="0"></label>
-        <label for="amPlano">Pretendo amortizar por dezembro (R$)<input id="amPlano" type="number" step="500" min="0"></label>
+        <label for="amPlano">Quanto pago no Pan por mês, parcela + antecipação (R$)<input id="amPlano" type="number" step="100" min="0"></label>
         <label for="amIpva">IPVA anual estimado (R$)<input id="amIpva" type="number" step="100" min="0"></label>
         <label for="amRenov">Renovação do seguro estimada (R$)<input id="amRenov" type="number" step="100" min="0"></label>
         <button class="btn" type="submit">Salvar</button>
       </form>
       <label class="chk-row" style="margin-top:10px"><input type="checkbox" id="amTaxaOk"> Confirmei a taxa na Cédula de Crédito Bancário (CCB) ou no app do Pan</label>
-      <p class="note" style="margin:8px 0 0">Taxa do contrato (CCB nº 157919401): 2,53% a.m. (34,96% a.a.); CET 2,71% a.m. A antecipação usa a taxa de juros da operação (cláusula 10). IPVA em MG: 4% do valor FIPE, pago em 3 cotas (jan–mar; confira as datas da sua placa na SEF-MG). Esses dois valores entram no envelope "IPVA e seguro novo" da divisão semanal.</p>
+      <p class="note" style="margin:8px 0 0">Taxa do contrato (CCB nº 157919401): 2,53% a.m. (34,96% a.a.); CET 2,71% a.m. A antecipação usa a taxa de juros da operação (cláusula 10). IPVA em MG: 4% do valor FIPE, pago em 3 cotas (fev, mar e abr; datas e valor oficiais saem no fim de dezembro, consulta pelo Renavam na SEF-MG). Esses dois valores entram no envelope "IPVA e seguro novo" da divisão semanal.</p>
     </div>
   </section>
 
@@ -437,6 +437,17 @@ nav.tabs{top:env(safe-area-inset-top,0px)}
         <div class="row"><div><div class="t">Pressão dos pneus</div><div class="m">35 psi frente e trás (pneus frios). Estepe 60 psi.</div></div></div>
         <div class="row"><div><div class="t">Reservatório do lavador e freio de estacionamento</div><div class="m">Complete o lavador (2,5 L). Teste o freio de mão.</div></div></div>
       </div>
+    </div>
+    <div class="panel"><h2>Aluguel do motorista</h2>
+      <p class="note" style="margin:0 0 10px">Mudou o valor ou o dia do pagamento? Ajuste aqui. As semanas já recebidas não mudam: a regra nova vale só a partir da data escolhida.</p>
+      <div class="list" id="alugHist" style="margin-bottom:10px"></div>
+      <form class="f" id="fAlug">
+        <label for="alValor">Valor por semana (R$)<input id="alValor" type="number" step="10" min="0" required></label>
+        <label for="alDia">Dia do pagamento<select id="alDia"><option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option><option value="4">Quinta</option><option value="5">Sexta</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
+        <label for="alDesde">Vale a partir de<input id="alDesde" type="date" required></label>
+        <button class="btn" type="submit">Salvar aluguel</button>
+      </form>
+      <div class="note" id="alPrev" style="margin-top:8px"></div>
     </div>
     <div class="panel"><h2>Ajustes</h2>
       <form class="f" id="fCfg">
